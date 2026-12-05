@@ -291,6 +291,38 @@ div.media-container {
 	}
 }
 
+div.media-container.sticker-audio-container {
+	position: relative;
+
+	> button.sticker-audio-toggle {
+		position: absolute;
+		right: .25rem;
+		bottom: .25rem;
+		z-index: 1;
+		box-sizing: border-box;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 50%;
+		background-color: var(--media-placeholder-button-background);
+		color: var(--text-color);
+		opacity: .7;
+
+		&:hover, &:focus-visible, &.playing {
+			opacity: 1;
+		}
+
+		> svg {
+			width: 1.125rem;
+			height: 1.125rem;
+		}
+	}
+
+	/* Keep the toggle hidden while the sticker is still covered by a placeholder */
+	> div.placeholder ~ button.sticker-audio-toggle {
+		display: none;
+	}
+}
+
 iframe.location-container.google {
 	height: 25rem;
 	width: 100%;

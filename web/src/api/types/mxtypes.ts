@@ -315,6 +315,14 @@ export interface MediaMessageEventContent extends BaseMessageEventContent {
 	url?: ContentURI
 	file?: EncryptedFile
 	info?: MediaInfo
+	// Fork extension: sound for WhatsApp "stickers with sound", set by the patched mautrix-whatsapp
+	"run.pedro.sticker_audio"?: StickerAudio
+}
+
+export interface StickerAudio {
+	url?: ContentURI
+	file?: EncryptedFile
+	info?: MediaInfo
 }
 
 export interface ReactionEventContent {

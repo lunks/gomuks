@@ -21,6 +21,7 @@ import { ImageContainerSize, calculateMediaSize, defaultVideoContainerSize } fro
 import { ensureString } from "@/util/validation.ts"
 import { LightboxContext } from "../../modal"
 import AudioMessage from "./AudioMessage.tsx"
+import StickerWithAudio from "./StickerWithAudio.tsx"
 import { useVideoPoster } from "./useVideoPoster.ts"
 import DownloadIcon from "@/icons/download.svg?react"
 
@@ -28,6 +29,14 @@ export interface MediaContext {
 	event: MemDBEvent
 	room: RoomStateStore
 	senderMemberEvent: MemDBEvent | null
+}
+
+const getStickerAudioURL = (content: MediaMessageEventContent): string | undefined => {
+	const audio = content["run.pedro.sticker_audio"]
+	if (!audio || typeof audio !== "object") {
+		return undefined
+	}
+	return audio.file?.url ? getEncryptedMediaURL(audio.file.url) : getMediaURL(audio.url)
 }
 
 export const useMediaContent = (
@@ -46,6 +55,22 @@ export const useMediaContent = (
 	const [generatedPoster, videoPosterRef] = useVideoPoster(mediaURL, content.msgtype === "m.video" && !thumbnailURL)
 	if (content.msgtype === "m.image" || content.msgtype === "m.sticker" || evtType === "m.sticker") {
 		const style = calculateMediaSize(content.info?.w, content.info?.h, containerSize)
+		const stickerAudioURL = (content.msgtype === "m.sticker" || evtType === "m.sticker")
+			? getStickerAudioURL(content) : undefined
+		if (stickerAudioURL) {
+			return [<StickerWithAudio
+				src={mediaURL}
+				audioURL={stickerAudioURL}
+				style={style.media}
+				alt={ensureString(content.filename ?? content.body)}
+				className={errored ? "errored" : undefined}
+				onLoad={onLoad}
+				onError={() => {
+					setErrored(true)
+					onLoad?.()
+				}}
+			/>, "image-container sticker-audio-container", style.container]
+		}
 		return [<img
 			onLoad={onLoad}
 			onError={() => {
