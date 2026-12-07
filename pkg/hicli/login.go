@@ -21,7 +21,7 @@ import (
 	"go.mau.fi/gomuks/pkg/hicli/database"
 )
 
-var InitialDeviceDisplayName = "mautrix hiclient"
+var DefaultInitialDeviceDisplayName = "mautrix hiclient"
 
 func (h *HiClient) LoginPassword(ctx context.Context, homeserverURL, username, password string) error {
 	if err := h.ensureHomeserverURL(homeserverURL); err != nil {
@@ -37,42 +37,77 @@ func (h *HiClient) LoginPassword(ctx context.Context, homeserverURL, username, p
 	})
 }
 
-func (h *HiClient) ensureHomeserverURL(homeserverURL string) (err error) {
+func (h *HiClient) ensureHomeserverURL(homeserverURL string) error {
 	if homeserverURL == "" {
 		if h.Client.HomeserverURL == nil {
 			return fmt.Errorf("no homeserver URL provided")
 		}
 		return nil
 	}
-	h.Client.HomeserverURL, err = url.Parse(homeserverURL)
-	return
+	newURL, err := url.Parse(homeserverURL)
+	if err != nil {
+		return err
+	} else if h.Client.HomeserverURL == nil || *newURL != *h.Client.HomeserverURL {
+		h.Client.HomeserverURL = newURL
+		h.Client.OAuthSetServerMetadata(nil)
+	}
+	return nil
 }
 
-func loginOAuthPrepare[T any](h *HiClient, homeserverURL string, cb func() (*T, error)) (*T, error) {
+func loginOAuthPrepare[T any](
+	h *HiClient,
+	homeserverURL string,
+	stepUpAuth bool,
+	cb func() (*T, error),
+) (*T, error) {
+	if stepUpAuth && homeserverURL != "" {
+		return nil, fmt.Errorf("can't specify new homeserver URL when using step-up auth")
+	}
 	if err := h.ensureHomeserverURL(homeserverURL); err != nil {
 		return nil, err
 	}
 	h.loginLock.Lock()
 	defer h.loginLock.Unlock()
-	if h.IsLoggedIn() {
+	if stepUpAuth && !h.IsLoggedIn() {
+		return nil, fmt.Errorf("not logged in")
+	} else if !stepUpAuth && h.IsLoggedIn() {
 		return nil, fmt.Errorf("already logged in")
 	}
 	return cb()
 }
 
-func (h *HiClient) loginOAuth(ctx context.Context, homeserverURL, clientID string, cb func() (*oauth.TokenResponse, error)) error {
+func (h *HiClient) loginOAuth(
+	ctx context.Context,
+	homeserverURL,
+	clientID string,
+	stepUpAuth bool,
+	cb func() (*oauth.TokenResponse, error),
+) error {
+	if stepUpAuth && homeserverURL != "" {
+		return fmt.Errorf("can't specify new homeserver URL when using step-up auth")
+	}
 	h.loginLock.Lock()
 	defer h.loginLock.Unlock()
-	if h.IsLoggedIn() {
+	if stepUpAuth && !h.IsLoggedIn() {
+		return fmt.Errorf("not logged in")
+	} else if !stepUpAuth && h.IsLoggedIn() {
 		return fmt.Errorf("already logged in")
 	}
 	if err := h.ensureHomeserverURL(homeserverURL); err != nil {
 		return err
 	}
+	if !stepUpAuth {
+		err := h.CheckServerVersions(ctx)
+		if err != nil {
+			return err
+		}
+	}
 	start := time.Now()
 	resp, err := cb()
 	if err != nil {
 		return err
+	} else if stepUpAuth {
+		return nil
 	}
 	exp := start.Add(resp.ExpiresIn.Duration)
 	whoamiResp, err := h.Client.Whoami(ctx)
@@ -101,7 +136,7 @@ func (h *HiClient) Login(ctx context.Context, req *mautrix.ReqLogin) error {
 	if err != nil {
 		return err
 	}
-	req.InitialDeviceDisplayName = InitialDeviceDisplayName
+	req.InitialDeviceDisplayName = h.InitialDeviceDisplayName
 	req.StoreCredentials = true
 	req.StoreHomeserverURL = true
 	resp, err := h.Client.Login(ctx, req)
@@ -131,7 +166,7 @@ func (h *HiClient) postLogin(ctx context.Context, acc *database.Account) error {
 	}
 	if acc.ClientID != "" {
 		// There's no initial_device_display_name in OAuth, so need to set it manually
-		err = h.Client.SetDeviceInfo(ctx, acc.DeviceID, &mautrix.ReqDeviceInfo{DisplayName: InitialDeviceDisplayName})
+		err = h.Client.SetDeviceInfo(ctx, acc.DeviceID, &mautrix.ReqDeviceInfo{DisplayName: h.InitialDeviceDisplayName})
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to update device displayname for OAuth login")
 		}
@@ -152,7 +187,7 @@ func (h *HiClient) postLogin(ctx context.Context, acc *database.Account) error {
 	if err != nil {
 		return fmt.Errorf("failed to fetch own devices: %w", err)
 	}
-	h.VerificationState, err = h.checkIsCurrentDeviceVerified(ctx)
+	h.VerificationState, err = h.checkIsCurrentDeviceVerified(ctx, false)
 	if err != nil {
 		return err
 	}

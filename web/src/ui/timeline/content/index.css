@@ -20,6 +20,12 @@ div.redacted-body, div.decryption-pending-body {
 
 	> svg {
 		height: 20px;
+		flex-shrink: 0;
+	}
+
+	.blurred-text {
+		transition: filter .5s;
+		filter: blur(4px);
 	}
 }
 
@@ -37,6 +43,12 @@ div.member-body {
 div.room-avatar-body {
 	display: flex;
 	align-items: center;
+	gap: .25rem;
+}
+
+div.gallery-items {
+	display: flex;
+	flex-wrap: wrap;
 	gap: .25rem;
 }
 
@@ -358,7 +370,7 @@ div.poll-body {
 		white-space: pre-wrap;
 	}
 
-	> button.load-votes-button, > button.view-votes-button {
+	> button {
 		padding: .25rem .5rem;
 	}
 

@@ -52,7 +52,7 @@ const RoomList = ({ activeRoomID, space }: RoomListProps) => {
 	const ownProfile = useEventAsState(client.profile)
 	const searchInputRef = useRef<HTMLInputElement>(null)
 	const [query, directSetQuery] = useState("")
-	const [tabs, currentTabID, totalUnreads, switchTab] = useTabs()
+	const { tabs, currentTabID, totalUnreads, switchTab } = useTabs()
 	const currentTabIndex = tabs.findIndex(t => t.id === currentTabID)
 
 	const setQuery = (evt: React.ChangeEvent<HTMLInputElement>) => {
@@ -148,10 +148,10 @@ const RoomList = ({ activeRoomID, space }: RoomListProps) => {
 				ref={searchInputRef}
 				id="room-search"
 			/>
-			{query === "" && <button onClick={openCreateRoom} title="Create room">
+			{query === "" && <button onClick={openCreateRoom} title="Create room" className="create-room-button">
 				<AddCircleIcon/>
 			</button>}
-			<button onClick={clearQuery} disabled={query === ""}>
+			<button onClick={clearQuery} disabled={query === ""} className="search-clear-button">
 				{query !== "" ? <CloseIcon/> : <SearchIcon/>}
 			</button>
 		</div>
@@ -199,6 +199,7 @@ const RoomList = ({ activeRoomID, space }: RoomListProps) => {
 				/>
 			</div>
 		</div>
+		<div className="blank" />
 		<div className="room-list">
 			{initComplete ? null
 				: <BarLoader cssOverride={{ backgroundColor: "unset" }} width="100%" color="var(--primary-color)" />}

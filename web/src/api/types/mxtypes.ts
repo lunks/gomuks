@@ -30,6 +30,7 @@ export type RoomVersion =
 export type RoomType = "" |
 	"m.space" |
 	"support.feline.policy.lists.msc.v1" |
+	"m.policy" |
 	"org.matrix.msc3417.call" |
 	"fi.mau.msc2545.image_pack"
 export type RelationType = "m.annotation" | "m.reference" | "m.replace" | "m.thread"
@@ -309,8 +310,11 @@ export interface TextMessageEventContent extends BaseMessageEventContent {
 	msgtype: "m.text" | "m.notice" | "m.emote"
 }
 
+type MediaMessageType = "m.sticker" | "m.image" | "m.file" | "m.audio" | "m.video"
+
 export interface MediaMessageEventContent extends BaseMessageEventContent {
-	msgtype: "m.sticker" | "m.image" | "m.file" | "m.audio" | "m.video"
+	msgtype: MediaMessageType
+	itemtype?: MediaMessageType
 	filename?: string
 	url?: ContentURI
 	file?: EncryptedFile
@@ -323,6 +327,12 @@ export interface StickerAudio {
 	url?: ContentURI
 	file?: EncryptedFile
 	info?: MediaInfo
+}
+
+export interface GalleryMessageEventContent extends BaseMessageEventContent {
+	msgtype: "m.gallery" | "dm.filament.gallery"
+	itemtypes?: MediaMessageEventContent[]
+	items?: MediaMessageEventContent[]
 }
 
 export interface ReactionEventContent {
@@ -378,7 +388,8 @@ export interface LocationMessageEventContent extends BaseMessageEventContent {
 	}
 }
 
-export type MessageEventContent = TextMessageEventContent | MediaMessageEventContent | LocationMessageEventContent
+export type MessageEventContent =
+	TextMessageEventContent | MediaMessageEventContent | LocationMessageEventContent | GalleryMessageEventContent
 
 export interface LegacyMSC1767Text {
 	"org.matrix.msc1767.text"?: string
@@ -483,6 +494,10 @@ export interface RespRoomJoin {
 	room_id: RoomID
 }
 
+export interface RespSendEvent {
+	event_id: EventID
+}
+
 export interface RespOpenIDToken {
 	access_token: string
 	expires_in: number
@@ -526,9 +541,50 @@ export interface RespTurnServer {
 	uris: string[]
 }
 
+export interface RespRTCTransports {
+	rtc_transports: {
+		type: "livekit"
+		livekit_service_url?: string
+	}[]
+}
+
 export interface RespMediaConfig {
 	"m.upload.size": number
 	[key: string]: unknown
+}
+
+export interface BooleanCapability {
+	enabled: boolean
+}
+
+export interface RoomVersionsCapability {
+	default: RoomVersion
+	available: {[key in RoomVersion]: "stable" | "unstable"},
+}
+
+export interface AccountModerationCapability {
+	lock?: boolean
+	suspend?: boolean
+}
+
+export interface WebPushCapability {
+	enabled: boolean
+	vapid: string
+}
+
+export interface Capabilities {
+	"m.room_versions"?: RoomVersionsCapability
+	"m.change_password"?: BooleanCapability
+	"m.set_displayname"?: BooleanCapability
+	"m.set_avatar_url"?: BooleanCapability
+	"m.3pid_changes"?: BooleanCapability
+	"m.get_login_token"?: BooleanCapability
+	"org.matrix.msc4174.webpush"?: WebPushCapability
+	"uk.timedout.msc4323"?: AccountModerationCapability
+}
+
+export interface RespCapabilities {
+	capabilities: Capabilities
 }
 
 export type PushRuleKind = "override" | "content" | "sender" | "room" | "underride"

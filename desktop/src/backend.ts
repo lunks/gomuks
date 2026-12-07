@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { ChildProcess, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
+import fs from "node:fs/promises"
 import path from "node:path"
 import { Notification, app } from "electron"
 
@@ -54,6 +55,7 @@ export class EmbeddedBackend implements GomuksBackend {
 	constructor(
 		private profileName = "backend",
 		private env: Record<string, string> = {},
+		private disableNotifications: boolean,
 		private onQuit: () => void,
 		private handleMatrixURI: (uri: string) => void,
 	) {}
@@ -71,6 +73,11 @@ export class EmbeddedBackend implements GomuksBackend {
 			return Promise.reject(new Error("Backend not started"))
 		}
 		return this.addressPromise
+	}
+
+	static async deleteData(profileName: string) {
+		await fs.rm(path.join(app.getPath("sessionData"), profileName), { recursive: true })
+		await fs.rm(path.join(app.getPath("logs"), profileName), { recursive: true })
 	}
 
 	start() {
@@ -178,7 +185,7 @@ export class EmbeddedBackend implements GomuksBackend {
 	}
 
 	private onPushNotification(data: PushNewMessage) {
-		if (process.env.GOMUKS_DESKTOP_DISABLE_NOTIFICATIONS === "true") {
+		if (this.disableNotifications) {
 			return
 		}
 		const notif = new Notification({
@@ -230,8 +237,10 @@ interface PushNewMessage {
 	room_id: string
 	room_name: string
 	room_avatar?: string
+	is_dm?: true
 	sender: NotificationUser
 	self: NotificationUser
+	per_message_profile?: NotificationUser
 
 	text: string
 	image?: string

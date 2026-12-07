@@ -18,13 +18,13 @@ import { ScaleLoader } from "react-spinners"
 import Client from "./api/client.ts"
 import RPCClient from "./api/rpc.ts"
 import SSEClient from "./api/sseclient.ts"
-import { getLocalStoragePreferences } from "./api/types/preferences"
+import { getLocalStoragePreferences, preferences } from "./api/types/preferences"
 import WasmClient from "./api/wasmclient.ts"
 import WSClient from "./api/wsclient.ts"
 import ClientContext from "./ui/ClientContext.ts"
 import MainScreen from "./ui/MainScreen.tsx"
 import { LoginScreen, VerificationScreen } from "./ui/login"
-import { LightboxWrapper } from "./ui/modal"
+import { LightboxWrapper, ModalContext, ModalWrapper, NestableModalContext } from "./ui/modal"
 import { useEventAsState } from "./util/eventdispatcher.ts"
 
 function makeRPCClient(): RPCClient {
@@ -32,7 +32,7 @@ function makeRPCClient(): RPCClient {
 		return new WasmClient()
 	}
 	const prefs = getLocalStoragePreferences("global_prefs", () => {})
-	if (prefs.server_sent_events) {
+	if (prefs.server_sent_events || preferences.server_sent_events.defaultValue) {
 		return new SSEClient()
 	}
 	return new WSClient("_gomuks/websocket", prefs.low_bandwidth ?? false)
@@ -88,9 +88,17 @@ function App() {
 			{msg}
 		</div>
 	} else if (!clientState.is_logged_in) {
-		return <div className="pre-main"><LoginScreen client={client} clientState={clientState}/></div>
+		return <ModalWrapper ContextType={ModalContext}>
+			<ModalWrapper ContextType={NestableModalContext}>
+				<div className="pre-main"><LoginScreen client={client} clientState={clientState}/></div>
+			</ModalWrapper>
+		</ModalWrapper>
 	} else if (!clientState.is_verified) {
-		return <div className="pre-main"><VerificationScreen client={client} clientState={clientState}/></div>
+		return <ModalWrapper ContextType={ModalContext}>
+			<ModalWrapper ContextType={NestableModalContext}>
+				<div className="pre-main"><VerificationScreen client={client} clientState={clientState}/></div>
+			</ModalWrapper>
+		</ModalWrapper>
 	} else {
 		return <ClientContext value={client}>
 			<LightboxWrapper>

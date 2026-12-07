@@ -31,23 +31,24 @@ import (
 )
 
 func (gmx *Gomuks) HandleSSE(w http.ResponseWriter, r *http.Request) {
+	if !isJSFetch(r) {
+		w.WriteHeader(http.StatusTeapot)
+		return
+	}
 	log := zerolog.Ctx(r.Context())
-	sw := newSSEWriter(w)
+	sw := newSSEWriter(w, r)
 	if sw == nil {
-		log.Error().Type("writer_type", w).Msg("ResponseWriter does not support flushing")
-		mautrix.MUnknown.WithMessage("ResponseWriter does not support flushing").Write(w)
 		return
 	}
 
-	resumeFrom, _ := strconv.ParseInt(r.URL.Query().Get("last_received_event"), 10, 64)
-	resumeRunID, _ := strconv.ParseInt(r.URL.Query().Get("run_id"), 10, 64)
-	if resumeRunID != runID {
-		resumeFrom = 0
-	}
+	resumeFrom, lastServerTS, resumeRunID, prevListenerID := gmx.parseSocketParams(r.URL.Query())
 	log.Info().
 		Int64("resume_from", resumeFrom).
 		Int64("resume_run_id", resumeRunID).
+		Int64("resume_server_ts", lastServerTS).
+		Uint64("prev_listener_id", prevListenerID).
 		Int64("current_run_id", runID).
+		Bool("compressed", sw.c != nil).
 		Msg("Accepting new SSE connection")
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(fmt.Errorf("defer cancel"))
@@ -88,34 +89,48 @@ func (gmx *Gomuks) HandleSSE(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sendImageAuthToken()
+	err := sw.rc.Flush()
+	if err != nil {
+		log.Err(err).Msg("Failed to flush initial messages to client")
+		return
+	}
 	var inited bool
 	if resumeData != nil {
-		err := sw.writeMany(resumeData...)
+		err = sw.writeMany(resumeData...)
 		if err != nil {
 			log.Err(err).Msg("Failed to write resume data to client")
 			return
 		}
 		resumeData = nil
 		inited = true
-	} else if gmx.Client.IsLoggedIn() {
-		for payload := range gmx.Client.GetInitialSync(ctx, 100) {
-			err := sw.writeAndFlush(jsoncmd.SpecSyncComplete.Format(payload).AsAny(), nil)
-			if err != nil {
-				log.Err(err).Msg("Failed to send initial rooms to client")
-				return
-			}
+	} else {
+		err = gmx.Client.Initialized.Wait(ctx)
+		if err != nil {
+			return
 		}
-		inited = true
+		if gmx.Client.ShouldSendInitPayload() {
+			var roomCount int
+			for payload := range gmx.Client.GetInitialSync(ctx, 100, lastServerTS) {
+				roomCount += len(payload.Rooms)
+				err = sw.writeAndFlush(jsoncmd.SpecSyncComplete.Format(payload).AsAny(), nil)
+				if err != nil {
+					log.Err(err).Msg("Failed to send initial rooms to client")
+					return
+				}
+			}
+			log.Info().
+				Int("room_count", roomCount).
+				Int64("catchup_since", lastServerTS).
+				Msg("Sent initial rooms to client")
+			inited = true
+		}
 	}
-	var err error
 	if inited {
 		err = sw.writeAndFlush(jsoncmd.SpecInitComplete.Format(jsoncmd.InitComplete{}).AsAny(), nil)
-	} else {
-		err = sw.rc.Flush()
-	}
-	if err != nil {
-		log.Err(err).Msg("Failed to write init complete message")
-		return
+		if err != nil {
+			log.Err(err).Msg("Failed to write init complete message")
+			return
+		}
 	}
 	log.Debug().Bool("did_resume", resumeData != nil).Msg("Connection initialization complete")
 	imageAuthTicker := time.NewTicker(30 * time.Minute)

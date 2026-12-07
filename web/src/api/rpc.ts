@@ -13,6 +13,12 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
+import type {
+	IRtcLivekitDelegateDelayedLeaveFromWidgetRequestData,
+	IRtcLivekitDelegateDelayedLeaveFromWidgetResponseData,
+	IRtcLivekitGetTokenFromWidgetRequestData,
+	IRtcLivekitGetTokenFromWidgetResponseData,
+} from "matrix-widget-api"
 import { CachedEventDispatcher, EventDispatcher } from "../util/eventdispatcher.ts"
 import { CancellablePromise } from "../util/promise.ts"
 import {
@@ -23,7 +29,10 @@ import {
 	EventID,
 	EventRowID,
 	EventType,
+	GetLocalAliasesResponse,
+	GetMentionsResponse,
 	GetOwnDevicesResponse,
+	GetProfileResponse,
 	JSONValue,
 	LocalSearchParams,
 	LoginFlowsResponse,
@@ -54,10 +63,13 @@ import {
 	RelationType,
 	ReqCreateRoom,
 	ResolveAliasResponse,
+	RespCapabilities,
 	RespCreateRoom,
 	RespMediaConfig,
 	RespOpenIDToken,
+	RespRTCTransports,
 	RespRoomJoin,
+	RespSendEvent,
 	RespSpaceHierarchy,
 	RespTurnServer,
 	RoomAlias,
@@ -69,7 +81,6 @@ import {
 	URLPreview,
 	UnreadType,
 	UserID,
-	UserProfile,
 } from "./types"
 
 export interface ConnectionEvent {
@@ -100,6 +111,7 @@ export default abstract class RPCClient {
 	public readonly connect: CachedEventDispatcher<ConnectionEvent> = new CachedEventDispatcher()
 	public readonly event: EventDispatcher<RPCEvent> = new EventDispatcher()
 	public readonly rpcMediaUpload: boolean = false
+	public getCachedServerTimestamp?: () => number | undefined
 	protected readonly pendingRequests: Map<number, {
 		resolve: (data: unknown) => void,
 		reject: (err: Error) => void
@@ -238,7 +250,7 @@ export default abstract class RPCClient {
 		return this.request("report_event", { room_id, event_id, reason })
 	}
 
-	redactEvent(room_id: RoomID, event_id: EventID, reason: string): Promise<void> {
+	redactEvent(room_id: RoomID, event_id: EventID, reason: string): Promise<RespSendEvent> {
 		return this.request("redact_event", { room_id, event_id, reason })
 	}
 
@@ -275,7 +287,7 @@ export default abstract class RPCClient {
 		return this.request("set_typing", { room_id, timeout })
 	}
 
-	getProfile(user_id: UserID): Promise<UserProfile> {
+	getProfile(user_id: UserID): Promise<GetProfileResponse> {
 		return this.request("get_profile", { user_id })
 	}
 
@@ -297,6 +309,10 @@ export default abstract class RPCClient {
 
 	trackUserDevices(user_id: UserID): Promise<ProfileEncryptionInfo> {
 		return this.request("track_user_devices", { user_id })
+	}
+
+	resetMasterKeyTOFU(user_id: UserID, master_key: string): Promise<ProfileEncryptionInfo> {
+		return this.request("reset_master_key_tofu", { user_id, master_key })
 	}
 
 	ensureGroupSessionShared(room_id: RoomID): Promise<void> {
@@ -344,7 +360,7 @@ export default abstract class RPCClient {
 		type: UnreadType = UnreadType.Highlight,
 		limit: number = 50,
 		room_id: RoomID | undefined = undefined,
-	): Promise<RawDBEvent[]> {
+	): Promise<GetMentionsResponse> {
 		return this.request("get_mentions", { max_timestamp, type, limit, room_id })
 	}
 
@@ -410,6 +426,10 @@ export default abstract class RPCClient {
 		return this.request("create_room", request)
 	}
 
+	getCapabilities(): Promise<RespCapabilities> {
+		return this.request("get_capabilities", {})
+	}
+
 	muteRoom(room_id: RoomID, muted: boolean): Promise<boolean> {
 		return this.request("mute_room", { room_id, muted })
 	}
@@ -431,6 +451,18 @@ export default abstract class RPCClient {
 
 	resolveAlias(alias: RoomAlias): Promise<ResolveAliasResponse> {
 		return this.request("resolve_alias", { alias })
+	}
+
+	getLocalAliases(room_id: RoomID): Promise<GetLocalAliasesResponse> {
+		return this.request("get_local_aliases", { room_id })
+	}
+
+	createAlias(alias: RoomAlias, room_id: RoomID, delete_first: boolean = false): Promise<void> {
+		return this.request("create_alias", { alias, room_id, delete_first })
+	}
+
+	deleteAlias(alias: RoomAlias): Promise<void> {
+		return this.request("delete_alias", { alias })
 	}
 
 	discoverHomeserver(user_id: UserID): Promise<ClientWellKnown> {
@@ -493,6 +525,22 @@ export default abstract class RPCClient {
 
 	getTurnServers(): Promise<RespTurnServer> {
 		return this.request("get_turn_servers", {})
+	}
+
+	getRTCTransports(): Promise<RespRTCTransports> {
+		return this.request("get_rtc_transports", {})
+	}
+
+	rtcLivekitGetToken(
+		req: IRtcLivekitGetTokenFromWidgetRequestData,
+	): Promise<IRtcLivekitGetTokenFromWidgetResponseData> {
+		return this.request("rtc_livekit_get_token", req)
+	}
+
+	rtcLivekitDelegateDelayedLeave(
+		req: IRtcLivekitDelegateDelayedLeaveFromWidgetRequestData,
+	): Promise<IRtcLivekitDelegateDelayedLeaveFromWidgetResponseData> {
+		return this.request("rtc_livekit_delegate_delayed_leave", req)
 	}
 
 	getMediaConfig(): Promise<RespMediaConfig> {

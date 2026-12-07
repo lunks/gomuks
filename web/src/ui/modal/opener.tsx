@@ -16,26 +16,34 @@
 import { RefObject } from "react"
 import { RoomStateStore } from "@/api/statestore"
 import { EventID, MemDBEvent } from "@/api/types"
-import EventReactions from "@/ui/modal/EventReactions.tsx"
 import { isMobileDevice } from "@/util/ismobile.ts"
 import MediaUploadDialog, { UploadFileFunc } from "../composer/MediaUploadDialog.tsx"
 import VoiceRecorder from "../composer/VoiceRecorder.tsx"
+import EventReactions from "../modal/EventReactions.tsx"
 import CreateRoomView from "../roomview/CreateRoomView.tsx"
 import { RoomContext, RoomContextData } from "../roomview/roomcontext.ts"
 import RoomStateExplorer from "../settings/RoomStateExplorer.tsx"
 import SettingsView from "../settings/SettingsView.tsx"
+import type { EventKind } from "../settings/devtools-util.ts"
 import EventContextModal from "../timeline/EventContextModal.tsx"
 import EventEditHistory from "../timeline/EventEditHistory.tsx"
 import JSONView from "../util/JSONView.tsx"
 import { ShareModal } from "./ShareModal.tsx"
 import { ModalState, NestableModalState, NonNestableModalState } from "./contexts.ts"
 
-export function roomStateExplorer(room: RoomStateStore): ModalState {
+export function roomStateExplorer(
+	room: RoomStateStore, initialViewKind?: EventKind, initialSelectedType?: string, initialSelectedStateKey?: string,
+): ModalState {
 	return {
 		dimmed: true,
 		boxed: true,
 		innerBoxClass: "state-explorer-box",
-		content: <RoomStateExplorer room={room} />,
+		content: <RoomStateExplorer
+			room={room}
+			initialViewKind={initialViewKind}
+			initialSelectedType={initialSelectedType}
+			initialSelectedStateKey={initialSelectedStateKey}
+		/>,
 	}
 }
 
@@ -66,7 +74,7 @@ export function mediaUpload(
 }
 
 export function voiceRecorder(
-	openFileUploadModal: (file: File, isVoice?: true) => void,
+	openFileUploadModal: (file: File) => void,
 	textInput?: RefObject<HTMLTextAreaElement | null>,
 ): NonNestableModalState {
 	return {
@@ -105,12 +113,12 @@ export function shareEvent(roomCtx: RoomContextData, evt: MemDBEvent): NonNestab
 	}
 }
 
-export function createRoom(): NonNestableModalState {
+export function createRoom(oldRoom?: RoomStateStore): NonNestableModalState {
 	return {
 		dimmed: true,
 		boxed: true,
 		boxClass: "create-room-view-modal",
-		content: <CreateRoomView />,
+		content: <CreateRoomView oldRoom={oldRoom} />,
 	}
 }
 

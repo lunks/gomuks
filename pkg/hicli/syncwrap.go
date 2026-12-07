@@ -40,10 +40,11 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 	c.lastSync = time.Now()
 	if since != "" {
 		ctx = context.WithValue(ctx, syncContextKey, &syncContext{evt: &jsoncmd.SyncComplete{
-			Since:        &since,
-			Rooms:        make(map[id.RoomID]*jsoncmd.SyncRoom, len(resp.Rooms.Join)),
-			InvitedRooms: make([]*database.InvitedRoom, 0, len(resp.Rooms.Invite)),
-			LeftRooms:    make([]id.RoomID, 0, len(resp.Rooms.Leave)),
+			Since:           &since,
+			Rooms:           make(map[id.RoomID]*jsoncmd.SyncRoom, len(resp.Rooms.Join)),
+			InvitedRooms:    make([]*database.InvitedRoom, 0, len(resp.Rooms.Invite)),
+			LeftRooms:       make([]id.RoomID, 0, len(resp.Rooms.Leave)),
+			ServerTimestamp: time.Now().UnixMilli(),
 		}})
 	}
 	hasEncrypted := c.preProcessSyncResponse(ctx, resp)
@@ -55,9 +56,9 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 		}
 		var err error
 		if hasEncrypted {
-			err = doProcessTxn(ctx)
-		} else {
 			err = c.withEventDecryptionLock(ctx, "", false, doProcessTxn)
+		} else {
+			err = doProcessTxn(ctx)
 		}
 		if i < 24 && isDatabaseBusyError(err) {
 			zerolog.Ctx(ctx).Warn().Err(err).Msg("Database is busy, retrying")

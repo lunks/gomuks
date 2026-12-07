@@ -36,14 +36,20 @@ func (gmx *Gomuks) Logout(ctx context.Context) error {
 	} else {
 		_, err = gmx.Client.Client.Logout(ctx)
 	}
-	if err != nil && !errors.Is(err, mautrix.MUnknownToken) {
+	if err != nil && !errors.Is(err, mautrix.MUnknownToken) && !errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
 		log.Warn().Err(err).Msg("Failed to log out")
 		return err
 	}
+	gmx.Client = nil
 	log.Info().Msg("Logout complete, removing data")
-	err = os.RemoveAll(gmx.CacheDir)
-	if err != nil {
-		log.Err(err).Str("cache_dir", gmx.CacheDir).Msg("Failed to remove cache dir")
+	if gmx.LogoutCallback != nil {
+		return gmx.LogoutCallback()
+	}
+	if !gmx.Config.Media.SharedCache {
+		err = os.RemoveAll(gmx.CacheDir)
+		if err != nil {
+			log.Err(err).Str("cache_dir", gmx.CacheDir).Msg("Failed to remove cache dir")
+		}
 	}
 	if gmx.DataDir == gmx.ConfigDir {
 		err = os.Remove(filepath.Join(gmx.DataDir, "gomuks.db"))
@@ -59,7 +65,7 @@ func (gmx *Gomuks) Logout(ctx context.Context) error {
 		}
 	}
 	log.Info().Msg("Re-initializing directories")
-	gmx.InitDirectories("")
+	gmx.InitDirectories()
 	log.Info().Msg("Restarting client")
 	gmx.StartClient()
 	gmx.Client.EventHandler(gmx.Client.State())

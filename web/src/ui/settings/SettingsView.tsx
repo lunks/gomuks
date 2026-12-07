@@ -15,12 +15,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { JSX, use, useCallback, useState } from "react"
 import { RoomStateStore } from "@/api/statestore"
+import { hasTabs } from "@/api/tabs.ts"
 import {
 	PreferenceContext,
 	PreferenceValueType,
 	Preferences,
 } from "@/api/types/preferences"
 import ClientContext from "../ClientContext.ts"
+import BackendManager from "./BackendManager.tsx"
 import CustomCSSInput from "./CustomCSSInput.tsx"
 import EncryptionSettings from "./EncryptionSettings.tsx"
 import MiscButtons from "./MiscButtons.tsx"
@@ -41,6 +43,7 @@ enum SettingsTab {
 	CustomCSS,
 	Encryption,
 	MiscButtons,
+	BackendManager
 }
 
 function getContent(tab: SettingsTab, setPref: SetPrefFunc, room?: RoomStateStore): JSX.Element {
@@ -58,6 +61,8 @@ function getContent(tab: SettingsTab, setPref: SetPrefFunc, room?: RoomStateStor
 		return <EncryptionSettings room={room} />
 	case SettingsTab.MiscButtons:
 		return <MiscButtons />
+	case SettingsTab.BackendManager:
+		return <BackendManager />
 	default:
 		return <div className="settings-tab">Unknown tab</div>
 	}
@@ -81,6 +86,12 @@ const SettingsView = ({ room }: SettingsViewProps) => {
 			}
 			if (key === "web_push") {
 				client.registerWebPush()
+			}
+			if (key === "low_bandwidth" && !value) {
+				client.store.deleteCache().then(
+					() => console.log("Cleared cache after disabling low bandwidth mode"),
+					err => console.error("Failed to clear cache after disabling low bandwidth mode:", err),
+				)
 			}
 		} else if (context === PreferenceContext.RoomAccount && room) {
 			client.rpc.setAccountData("fi.mau.gomuks.preferences", {
@@ -108,6 +119,7 @@ const SettingsView = ({ room }: SettingsViewProps) => {
 			{makeTabButton(SettingsTab.CustomCSS, "Custom CSS")}
 			{makeTabButton(SettingsTab.Encryption, "Encryption")}
 			{makeTabButton(SettingsTab.MiscButtons, "Misc buttons")}
+			{hasTabs() && makeTabButton(SettingsTab.BackendManager, "Backend manager")}
 		</nav>
 		<div className="settings-tab">
 			{getContent(tab, setPref, room)}
